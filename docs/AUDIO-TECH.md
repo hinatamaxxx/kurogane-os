@@ -1,3 +1,5 @@
+<p align="right"><strong>日本語</strong> | <a href="AUDIO-TECH.en.md">English</a></p>
+
 # Kurogane OS 独自オーディオ謎技術 ＆ 64-bit マスタリング解説
 
 Kurogane OS の音声パイプラインは、すべて **64-bit 倍精度浮動小数点（`double`）** かつ **CPU オーディオループ内 `malloc` ゼロ** の純粋な C99 で実装されています。

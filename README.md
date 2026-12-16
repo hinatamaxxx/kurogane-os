@@ -1,3 +1,5 @@
+<p align="right"><strong>日本語</strong> | <a href="README.en.md">English</a></p>
+
 # Kurogane OS (黒鉄 OS)
 
 **ブートローダー未解除の Xperia XZs (602SO / MSM8996 + WCD9335) 上で Android を完全に排して動く、ゼロ Android 専用高音質 DAP OS（実験・趣味プロジェクト）**
