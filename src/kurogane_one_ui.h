@@ -2057,7 +2057,7 @@ static float boot_wave_eval(float x, float f_phase, int line_j, float amp_scale)
     return 99.5f + amp_scale * 1.13f * A * cosf(ang);
 }
 
-static void draw_walkman_boot_frame(int n, float fade_alpha) {
+static void draw_kurogane_boot_frame(int n, float fade_alpha) {
     fill_rect(0, 0, g_w, g_h, mkcol(0, 0, 0));
     const float oy = 735.0f;
     static const uint8_t pcols[6][3] = {

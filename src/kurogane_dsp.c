@@ -1,8 +1,8 @@
 /*
- * kurogane_dsp.c - C99 port of walkman_player/dsp-core (Kotlin, 94/94 checks passed).
+ * kurogane_dsp.c - C99 port of Kurogane DSP core (94/94 checks passed).
  *
  * The structure, constants, coefficient tables and time constants follow the Kotlin sources 1:1
- * (BiquadFilter.kt, DynamicNormalizer.kt, DseeHxEngine.kt, DcPhaseLinearizer.kt, VinylProcessor.kt,
+ * (BiquadFilter, DynamicNormalizer, HarmonicUpscaler, AnalogPhase, TurntableWarmth,
  *  64-bit double DSP chain: LUFS Normalizer, Harmonic Upscaler, Analog Phase, Turntable Warmth, Stage Clarity, 10-Band EQ, TruePeak Limiter).
  * "design" values (signature curves, DCPL corners, Stage Clarity) are the same design approximations as in Kotlin;
  * all DSP stages are pure 64-bit double-precision C99 implementations.

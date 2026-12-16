@@ -44,7 +44,7 @@ typedef struct {
     double out_trim_db;         /* before the limiter, -12..+6 dB */
 } wm_config;
 
-/* presets (names accepted by wm_preset_by_name): direct, flat, wm1z, warm, bright, neutral, airpods */
+/* presets (names accepted by wm_preset_by_name): direct, flat, kurogane_gold, warm, bright, neutral, airpods */
 void wm_config_default(wm_config *c);
 void wm_preset_direct(wm_config *c);
 void wm_preset_flat(wm_config *c);

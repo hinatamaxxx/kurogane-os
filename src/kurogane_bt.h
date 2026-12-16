@@ -35,9 +35,9 @@ typedef struct {
     int airpods_connected;
     char device_name[64];
     char status[64];
-} walkman_bt_state_t;
+} kurogane_bt_state_t;
 
-static walkman_bt_state_t g_bt = { 0, -1, 0, "AirPods Pro 3", "BT Standby" };
+static kurogane_bt_state_t g_bt = { 0, -1, 0, "Bluetooth Headphones", "BT Standby" };
 
 static void wos_bt_unblock_rfkill(void) {
     DIR *d = opendir("/sys/class/rfkill");

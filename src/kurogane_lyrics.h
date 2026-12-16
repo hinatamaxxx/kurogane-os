@@ -30,9 +30,9 @@ typedef struct {
     int  line_count;
     char status[64];
     lyric_line_t lines[LYRICS_MAX_LINES];
-} walkman_lyrics_t;
+} kurogane_lyrics_t;
 
-static walkman_lyrics_t g_lyrics = { 0, 0, 0, 0, 0, 0, "歌詞を読み込み中...", { { 0, "" } } };
+static kurogane_lyrics_t g_lyrics = { 0, 0, 0, 0, 0, 0, "歌詞を読み込み中...", { { 0, "" } } };
 static pthread_mutex_t g_lyrics_mtx = PTHREAD_MUTEX_INITIALIZER;
 
 static int lyrics_parse_text(const char *raw, int is_synced, lyric_line_t *out, int max_lines) {

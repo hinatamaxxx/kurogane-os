@@ -75,7 +75,9 @@ else
 fi
 
 # 9. Public repo hygiene: no Sony/Walkman trademarks in code/scripts, no personal paths
-if grep -rnE --exclude="verify-audio-invariants.sh" 'Walkman|WALKMAN|WM1Z|WM1A|DMP-Z1|DSEE|ClearAudio|MrWalkman|ウォークマン|C:\\Users|C:/Users' \
+if grep -rniE --exclude="verify-audio-invariants.sh" 'Walkman|WM1Z|WM1A|DMP-Z1|ClearAudio|MrWalkman|ウォークマン|C:\\Users|C:/Users' \
+    "$SRC"/kurogane_*.{c,h} "$ROOT_DIR/scripts/" >/dev/null 2>&1 || \
+   grep -rnE --exclude="verify-audio-invariants.sh" 'DSEE' \
     "$SRC"/kurogane_*.{c,h} "$ROOT_DIR/scripts/" >/dev/null 2>&1; then
     fail "Trademark string or personal host path detected in src/ or scripts/!"
 else

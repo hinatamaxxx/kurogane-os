@@ -122,9 +122,9 @@ typedef struct {
     /* Optional Premium cookie auth cache */
     char cookie_hdr[8192];
     char sapisid[256];
-} walkman_ytm_state_t;
+} kurogane_ytm_state_t;
 
-static walkman_ytm_state_t g_ytm = {
+static kurogane_ytm_state_t g_ytm = {
     "music.youtube.com",
     "YouTube Music Ready",
     "",
@@ -1425,7 +1425,7 @@ static void *ytm_qr_login_thread_fn(void *arg) {
     snprintf(req_body, sizeof(req_body),
              "{\"client_id\":\"%s\","
              "\"scope\":\"http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content\","
-             "\"device_id\":\"walkmanos-xzs-602so\",\"device_model\":\"Kurogane OS\"}", cid);
+             "\"device_id\":\"kurogane-xzs-602so\",\"device_model\":\"Kurogane OS\"}", cid);
 
     char *resp = ytm_http_post("https://www.youtube.com/o/oauth2/device/code", req_body, YTM_TV_UA, 0);
     if (!resp) {

@@ -2755,12 +2755,12 @@ static int clearpad_ready(void) {
     return 0;
 }
 
-static void run_walkman_boot_animation(int fb, struct fb_var_screeninfo *vinfo, int *out_tfd) {
+static void run_kurogane_boot_animation(int fb, struct fb_var_screeninfo *vinfo, int *out_tfd) {
     int tfd = -1;
     int frame = 0;
 
     /* Show frame 0 immediately so the very first pixel when LCD wakes is the Kurogane boot animation! */
-    draw_walkman_boot_frame(0, 1.0f);
+    draw_kurogane_boot_frame(0, 1.0f);
     fb_flush_band(0, g_h);
     vinfo->yoffset = 0;
     vinfo->activate = FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE;
@@ -2783,7 +2783,7 @@ static void run_walkman_boot_animation(int fb, struct fb_var_screeninfo *vinfo, 
         float alpha = (up < 0.8) ? (float)(up / 0.8) : 1.0f;
         if (alpha > 1.0f) alpha = 1.0f;
 
-        draw_walkman_boot_frame(frame, alpha);
+        draw_kurogane_boot_frame(frame, alpha);
         fb_flush_band(0, g_h);
         vinfo->yoffset = 0;
         vinfo->activate = FB_ACTIVATE_NOW;
@@ -2805,7 +2805,7 @@ static void run_walkman_boot_animation(int fb, struct fb_var_screeninfo *vinfo, 
 
     /* Smooth fade-out before revealing Home/Now Playing */
     for (int f = 6; f >= 0; f--) {
-        draw_walkman_boot_frame(frame++, (float)f / 6.0f);
+        draw_kurogane_boot_frame(frame++, (float)f / 6.0f);
         fb_flush_band(0, g_h);
         vinfo->yoffset = 0;
         vinfo->activate = FB_ACTIVATE_NOW;
@@ -3260,7 +3260,7 @@ int main(void) {
     init_ttf();
 
     int tfd = -1;
-    run_walkman_boot_animation(fb, &vinfo, &tfd);
+    run_kurogane_boot_animation(fb, &vinfo, &tfd);
 
     /* Enable true tear-free hardware double-buffering (1080x3840 -> page 0/1 VSYNC flip!) */
     g_hw_dbl = (vinfo.yres_virtual >= (uint32_t)(g_h * 2) &&

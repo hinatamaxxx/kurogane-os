@@ -39,7 +39,7 @@
 
 ## 独自オーディオ「謎技術」ハイライト（Phantasm Engine & 64-bit Mastering）
 
-> 詳しい数式・信号フロー・プリセット解説は **[`docs/AUDIO-TECH.md`](docs/AUDIO-TECH.md)** にまとめてあります！
+> 詳しい数式・信号フロー・プリセット解説は **[`docs/AUDIO-TECH.md`](docs/AUDIO-TECH.md)**、全体のシステム構成＆Cソースコード徹底解説は **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** にまとめてあります！
 
 「せっかく専用 OS をゼロから書くなら」と、異分野の理論を 64-bit `double` 演算で本気で実装した 6 理論を積んでいます：
 
@@ -61,7 +61,7 @@
 
 本プロジェクトはライセンスと用途を分けるため、以下の 2 リポジトリ構成としています：
 
-1. **kexec 起動基盤（ブートローダー未解除 602SO 向け）**: `xperia-xzs-locked-bl-kexec`（GPL-2.0）
+1. **kexec 起動基盤（ブートローダー未解除 602SO 向け）**: [`xperia-xzs-locked-bl-kexec`](https://github.com/hinatamaxxx/xperia-xzs-locked-bl-kexec)（GPL-2.0）
    - 一時 root → `kexec_mod_arm64` → カスタムカーネル / LineageOS 起動基盤
 2. **本リポジトリ (`kurogane-os`)**（MIT）
    - 専用 DAP OS のユーザースペース本体・DSP・UI・ビルドスクリプト

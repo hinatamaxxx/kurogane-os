@@ -46,9 +46,9 @@ typedef struct {
     char status[64];
     wos_wifi_ap_t aps[WOS_WIFI_MAX_APS];
     int ap_count;
-} walkman_wifi_state_t;
+} kurogane_wifi_state_t;
 
-static walkman_wifi_state_t g_wifi = { 0, 0, 0, 0, "", "", "0.0.0.0", "Standby", {{{0}, 0, 0}}, 0 };
+static kurogane_wifi_state_t g_wifi = { 0, 0, 0, 0, "", "", "0.0.0.0", "Standby", {{{0}, 0, 0}}, 0 };
 static volatile int g_wifi_busy  = 0;
 static volatile int g_wifi_dirty = 0;
 static pthread_mutex_t g_wifi_mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -159,7 +159,7 @@ static int wos_wpa_cmd(const char *cmd, char *reply, size_t reply_sz) {
 }
 
 static int wos_wifi_ensure_daemon(void) {
-    /* Wait briefly if early walkman_init wlan.ko load is still finishing */
+    /* Wait briefly if early kurogane_init wlan.ko load is still finishing */
     for (int i = 0; i < 20 && access("/sys/class/net/wlan0", F_OK) != 0; i++) usleep(100000);
     if (access("/sys/class/net/wlan0", F_OK) != 0) {
         int fd = open("/kexec-modules/wlan.ko", O_RDONLY | O_CLOEXEC);

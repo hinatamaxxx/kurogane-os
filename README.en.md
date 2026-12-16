@@ -43,7 +43,7 @@ Built from scratch on Linux framebuffer (`fb0`), direct ALSA ioctls, and a 64-bi
 
 ## Original Audio "Mad Science" Highlights (Phantasm Engine & 64-bit Mastering)
 
-> For the full signal-flow diagram, theory notes, and preset table, see **[`docs/AUDIO-TECH.en.md`](docs/AUDIO-TECH.en.md)**!
+> For the full signal-flow diagram, theory notes, and preset table, see **[`docs/AUDIO-TECH.en.md`](docs/AUDIO-TECH.en.md)**. For the complete system architecture and file-by-file C code walkthrough, see **[`docs/ARCHITECTURE.en.md`](docs/ARCHITECTURE.en.md)**!
 
 Because writing a DAP OS from scratch is the perfect excuse to get weird, Kurogane OS includes **6 unconventional cross-disciplinary DSP theories** running in 64-bit `double`:
 
