@@ -1,0 +1,14 @@
+# Build outputs & ramdisk (contains user-extracted device blobs)
+build/
+blobs/
+sd-bin/
+*.cpio.gz
+*.o
+
+# Personal configs, credentials & logs
+*.conf
+*cookies*.txt
+*.log
+*.err
+.DS_Store
+Thumbs.db

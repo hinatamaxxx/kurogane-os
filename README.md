@@ -1,0 +1,96 @@
+# Kurogane OS (黒鉄 OS)
+
+**ブートローダー未解除の Xperia XZs (602SO / MSM8996 + WCD9335) 上で Android を完全に排して動く、ゼロ Android 専用高音質 DAP OS（実験・趣味プロジェクト）**
+
+日本の高級ポータブルオーディオプレイヤー（ソニーのウォークマン等）の操作感や世界観を意識して、Linux フレームバッファ + ALSA 直接制御 + 64bit DSP でゼロから組んだ最小構成の専用音楽プレイヤー OS です。
+
+> **ステータス / スタンス**
+> とりあえず一通り動く状態になったので公開しました！
+> 今後、趣味でゆるく拡張して使いやすくしていく予定です。そのまま AI（Claude / Gemini / Codex 等）に読ませて改造・移植・活用してもらうベースとしても大歓迎です（AI エージェント向けの引き継ぎ資料は [`AGENTS.md`](AGENTS.md) にまとめてあります）。
+
+---
+
+## 主な特徴 (Features)
+
+- **ゼロ Android・超軽量ネイティブ C 構成**
+  - `/init`・`/sbin/kurogane-adbd`・`/bin/kurogane-ui` の 3 バイナリのみ（静的リンク ARM64）。
+  - 4コア Kryo CPU 活用（CPU3 = リアルタイム音声 DSP 専用、CPU2 = UI 描画、CPU0/1 = 通信・デコード・3.5mm ジャック割り込み監視）。
+- **ハードウェア直結 96kHz / 24-bit ハイレゾ音声エンジン**
+  - WCD9335 (Tasha) DAC へ ALSA ioctl で直接出力（3.5mm ヘッドホン出力は **96kHz / 24-bit `S24_3LE`** 対応、スピーカーは WSA881x 48kHz ネイティブ駆動）。
+  - 3.5mm 抜き差し専用リアルタイムスレッド（旧出力を 1ms 未満で遮断＋約 20ms でハードウェアクロック同期切替、挿し直し時の自動ミュート解除、誤爆音防止保護付き）。
+  - ローカル再生対応：FLAC / MP3 / WAV（内蔵デコーダ）＋ M4A / AAC / ALAC / OGG / OPUS 等（外部静的 `ffmpeg` パイプ）。
+- **64-bit Double オーディオ DSP & マスタリングエンジン**
+  - **Kurogane DSP (`kurogane_dsp.c`)**：ITU-R BS.1770 K-Weighted 音量均一化（Dynamic Normalizer）、高域倍音補完（Harmonic Upscaler）、アナログ位相補正（Analog Phase）、アナログ盤響き補正（Turntable Warmth）、音場クリア補正（Stage Clarity）、10バンド EQ。
+  - **4800タップ最小位相 AutoEq FIR 畳み込み (`kurogane_fir.h`)**：Shure SE215 / Apple EarPods（3.5mm）向け補正プロファイル内蔵＋SD カード `/mnt/sd/AutoEq/*.wav` 追加対応。
+  - **Mastering Engine (`kurogane_mastering.h`)**：Bauer / Meier バイノーラルクロスフィード（250µs ITD）、ISO 226:2023 小音量バランス補正、Peter Craven 96タップ最小位相アポダイジング 2x アップサンプラー（48→96kHz）、ISP リミッター、Wannamaker 9次聴覚ノイズシェーピング TPDF ディザ。
+  - **Phantasm Engine (`kurogane_phantasm.h`)**：6理論クロスディシプリナリ音響処理＋96kHz 超高周波ハーモニクス合成（19〜42kHz）。
+- **日本語 UI & 便利機能**
+  - 漆黒 × ゴールド基調の日本語ネイティブ UI（`M PLUS 1p` フォント）、歌詞同期表示＆歌詞タップシーク、SD カード USB ドライブ化（PC マウント）、SD ホットスワップ更新（再起動なしで約 15 秒デプロイ）。
+  - 内蔵 Wi-Fi（BCM4359 + `wpa_supplicant` + 内蔵 DHCPv4）、Gboard 風かな 9 キー日本語キーボード、非公式 YouTube Music クライアント（QR OAuth2 ログイン・ホーム・検索・ライブストリーム再生・裏 RAM キャッシュ）。
+
+---
+
+## リポジトリ構成（2分割）
+
+本プロジェクトはライセンスと用途を分けるため、以下の 2 リポジトリ構成としています：
+
+1. **kexec 起動基盤（ブートローダー未解除 602SO 向け）**: `xperia-xzs-locked-bl-kexec`（GPL-2.0）
+   - 一時 root → `kexec_mod_arm64` → カスタムカーネル / LineageOS 起動基盤
+2. **本リポジトリ (`kurogane-os`)**（MIT）
+   - 専用 DAP OS のユーザースペース本体・DSP・UI・ビルドスクリプト
+
+---
+
+## ビルド＆起動の流れ（概要）
+
+> **重要**：プロプライエタリな端末ファームウェア（`wlan.ko`, `fw_bcmdhd.bin`, `bcmdhd.cal`）および外部バイナリ（`ffmpeg`, `curl`, `wpa_supplicant`）はこのリポジトリには含めていません。ご自身の端末および公式配布元から取得してください。
+
+### 1. クロスコンパイル環境の準備（WSL / Ubuntu 等）
+```bash
+sudo apt update
+sudo apt install -y gcc-aarch64-linux-gnu cpio gzip curl xz-utils
+```
+
+### 2. ご自身の Xperia XZs (602SO) から Wi-Fi ファームウェアを抽出（任意・Wi-Fi を使う場合）
+```bash
+./scripts/extract-blobs.sh
+```
+
+### 3. ビルド（`build/ramdisk-kurogane-os.cpio.gz` と `sd-bin/kurogane-ui` を生成）
+```bash
+./scripts/build.sh
+```
+
+### 4. 外部ランタイムツールの取得（SD カード `/kurogane-bin/` 用）
+```bash
+./scripts/fetch-tools.sh
+```
+生成された `sd-bin/`（`kurogane-ui`, `curl`, `cacert.pem`＋別途用意した静的 ARM64 `ffmpeg`, `wpa_supplicant`）を microSD カードの `/kurogane-bin/` にコピーします。
+
+### 5. kexec で起動（Windows PowerShell）
+`xperia-xzs-locked-bl-kexec` 側で用意した kexec 成果物ディレクトリを指定して実行します：
+```powershell
+.\scripts\Boot-KuroganeOS.ps1 -KexecDir "path\to\kexec-artifacts"
+```
+
+### 6. 開発中の高速ホットスワップ（再起動不要・約 15 秒）
+Kurogane OS が起動している状態で USB 接続したまま：
+```powershell
+.\scripts\Deploy-HotSwap.ps1 -DriveLetter F -VersionTag "v1.1"
+```
+
+---
+
+## AI エージェントに改造を任せたい方へ
+
+このリポジトリは AI コーディングエージェントとの共同開発で作られました。
+ハードウェア固有の注意点（WCD9335 の `CLSH_DSM_OUT` / `COMP1=0` / `tasha_hw_params` クロック同期、YouTube IPv4 `-4` 制約、15秒ホットスワップ手順など）を [`AGENTS.md`](AGENTS.md) にまとめてあるので、AI にまず `AGENTS.md` を読ませるとスムーズに改造・機能追加できます。
+
+---
+
+## 免責事項・ライセンス・商標について
+
+- **自己責任**：本ソフトウェアは実験的な趣味プロジェクトであり、無保証（MIT License）で提供されます。導入・利用による端末の不具合やデータ損失について作者は一切の責任を負いません（なお設計上は RAM 上の kexec 起動であり、本体 eMMC/UFS や TA 領域への書き込みは行いません）。
+- **非公式・非提携**：Sony、Xperia、Walkman、Qualcomm、Broadcom、Shure、Apple、EarPods、YouTube、YouTube Music 等の名称は各権利者の商標または登録商標です。本プロジェクトはこれらの企業・サービスとは一切関係のない独立した非公式プロジェクトです。
+- **サードパーティライセンス**：同梱しているオープンソースライブラリおよびフォント（`M PLUS 1p` OFL-1.1 等）の著作権表記は [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) を参照してください。
+- **YouTube 連携機能**：非公式のクライアント実装であり、外部サービス側の仕様変更により予告なく動作しなくなる場合があります。個人の認証情報（OAuth トークン・Cookie 等）は端末の SD カード上にのみ保存され、外部サーバーへ送信されません。
