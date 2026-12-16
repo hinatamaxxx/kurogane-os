@@ -31,7 +31,24 @@
   - **Kurogane DSP (`kurogane_dsp.c`)**：ITU-R BS.1770 K-Weighted 音量均一化（Dynamic Normalizer）、高域倍音補完（Harmonic Upscaler）、アナログ位相補正（Analog Phase）、アナログ盤響き補正（Turntable Warmth）、音場クリア補正（Stage Clarity）、10バンド EQ。
   - **4800タップ最小位相 AutoEq FIR 畳み込み (`kurogane_fir.h`)**：Shure SE215 / Apple EarPods（3.5mm）向け補正プロファイル内蔵＋SD カード `/mnt/sd/AutoEq/*.wav` 追加対応。
   - **Mastering Engine (`kurogane_mastering.h`)**：Bauer / Meier バイノーラルクロスフィード（250µs ITD）、ISO 226:2023 小音量バランス補正、Peter Craven 96タップ最小位相アポダイジング 2x アップサンプラー（48→96kHz）、ISP リミッター、Wannamaker 9次聴覚ノイズシェーピング TPDF ディザ。
-  - **Phantasm Engine (`kurogane_phantasm.h`)**：6理論クロスディシプリナリ音響処理＋96kHz 超高周波ハーモニクス合成（19〜42kHz）。
+  - **Phantasm Engine (`kurogane_phantasm.h`)**：物理学・光学・脳神経科学・音響心理学を音声 DSP に落とし込んだ **独自 6 理論クロスディシプリナリ「幻覚」エンジン**（詳細は下記）。
+
+---
+
+## 独自オーディオ「謎技術」ハイライト（Phantasm Engine & 64-bit Mastering）
+
+> 詳しい数式・信号フロー・プリセット解説は **[`docs/AUDIO-TECH.md`](docs/AUDIO-TECH.md)** にまとめてあります！
+
+「せっかく専用 OS をゼロから書くなら」と、異分野の理論を 64-bit `double` 演算で本気で実装した 6 理論を積んでいます：
+
+1. **Jiles-Atherton 強磁性ヒステリシス ＋ 楕円ベースモノ化** — 磁気テープの磁化履歴方程式と純 A 級三極管 2 次倍音、115 Hz 以下のレコード盤風モノラル引き締め
+2. **35mm 映画フィルム光学ハレーション** — Hurter-Driffield 感光曲線＋4.5ms / 1.8kHz の「光のにじみ」を音声ハイライトへ適用
+3. **脳幹「タコ細胞（Octopus Cell）」トランジェント ＋ Schouten (1940) ミッシング・ファンダメンタル** — 音の立ち上がり神経着想の輪郭彫刻＋倍音列で脳に超低音を錯覚させる重低音合成
+4. **重力レンズ着想 4×4 Hadamard 素数遅延 FDN（Side 限定）** — 素数遅延（`353 / 541 / 757 / 1021` サンプル）を Side（L−R）だけに掛けて、ボーカル（Mid）を 1 ミリも曇らせずに 3D 頭外展開
+5. **無音ゲート付き量子確率共鳴（Stochastic Resonance）** — 内耳の有毛細胞のブラウン運動着想、無音時は `-151 dBFS` に完全閉鎖しつつ 4〜14 kHz の微小ディテールを浮き彫り
+6. **96 kHz ハイパーソニック・ハーモニクス合成** — 96 kHz ネイティブ空間で 19〜42 kHz の可聴域外ハーモニクスを生合成して WCD9335 24-bit DAC へ直結
+
+さらに土台には **Peter Craven (JAES 2004) 96タップ最小位相アポダイジング 2x アップサンプラー**、**Wannamaker (JAES 1992) 9次聴覚ノイズシェーピング**、**4800タップ最小位相 AutoEq FIR**、**WCD9335 隠し 0.48 Hz HPF 解放** を搭載しています。
 - **日本語 UI & 便利機能**
   - 漆黒 × ゴールド基調の日本語ネイティブ UI（`M PLUS 1p` フォント）、歌詞同期表示＆歌詞タップシーク、SD カード USB ドライブ化（PC マウント）、SD ホットスワップ更新（再起動なしで約 15 秒デプロイ）。
   - 内蔵 Wi-Fi（BCM4359 + `wpa_supplicant` + 内蔵 DHCPv4）、Gboard 風かな 9 キー日本語キーボード、非公式 YouTube Music クライアント（QR OAuth2 ログイン・ホーム・検索・ライブストリーム再生・裏 RAM キャッシュ）。
