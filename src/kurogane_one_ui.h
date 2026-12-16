@@ -1774,7 +1774,7 @@ static void draw_view_sound(void) {
         int prs = (g_press_list_idx == i);
         switch (i) {
         case 0: {
-            ttf_draw_clipped(45, y0 + 54, WM_SZ_SS, 153, 153, 153, "ウォークマン音質プリセット（タップで切替）", 45, 1035, WM_LIST_Y0, WM_NAV_Y0);
+            ttf_draw_clipped(45, y0 + 54, WM_SZ_SS, 153, 153, 153, "Kurogane 音質プリセット（タップで切替）", 45, 1035, WM_LIST_Y0, WM_NAV_Y0);
             int by0 = y0 + 76, bh = 90;
             int bw = 234, gap = 18;
             if (by0 + bh > WM_LIST_Y0 && by0 < WM_NAV_Y0) {

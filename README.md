@@ -10,6 +10,14 @@
 
 ---
 
+## スクリーンショット (Screenshots)
+
+| 再生画面 (Now Playing) | 音楽ライブラリ (Library) | 音質設定 (Sound DSP) | システム設定 (System) |
+| :---: | :---: | :---: | :---: |
+| ![Now Playing](docs/screenshots/01_now_playing.png) | ![Library](docs/screenshots/02_library.png) | ![Sound Settings](docs/screenshots/03_sound_settings.png) | ![System Settings](docs/screenshots/04_system_settings.png) |
+
+---
+
 ## 主な特徴 (Features)
 
 - **ゼロ Android・超軽量ネイティブ C 構成**

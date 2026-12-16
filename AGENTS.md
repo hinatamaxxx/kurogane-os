@@ -14,23 +14,37 @@ Kurogane OS is a zero-Android minimal Linux DAP OS built from 3 static ARM64 C b
   - **CPU0 (`SCHED_RR`, prio 25)**: `jack_instant_thread_fn` — exclusive `EV_SW` IRQ monitor for `Headset Jack`.
   - **CPU0/1 (`SCHED_OTHER`)**: Forked `curl` / `ffmpeg` / `wpa_supplicant` + cover-art decode (`kurogane_wifi.h`, `kurogane_ytm.h`).
 
-## 2. Critical Hardware Invariants (DO NOT BREAK!)
+## 2. Golden Audio Anti-Silence & Anti-Blast Rules (STRICT — NEVER BREAK!)
 
-1. **WCD9335 (Tasha) Headphone Routing (`kurogane_ui.c`)**:
-   - `HPHL/HPHR` DAPM **ONLY** routes through `RX INT1/2 DEM MUX = CLSH_DSM_OUT`. Setting `NORMAL_DSM_OUT` (`CLS_AB`) disconnects the HPH PA completely -> total silence!
-   - `COMP1 Switch` and `COMP2 Switch` MUST stay `0`. Setting `COMP1/2 = 1` clears `WCD9335_HPH_L_EN` bit `0x20`, bypassing `HPHL/HPHR Volume` and risking a +18 dB blast on track switch (`wcd9335.c:3495, 3848`).
-   - `RX1/RX2 Digital Volume = 84` (0.0 dB unity) + `HPHL/HPHR Volume = 0..20`.
-   - **Never close/reopen PCM `pfd` on normal track switches** (prevents PA power-cycle pop and `tasha->hph_l_gain` race).
-   - **ALWAYS reopen PCM `pfd` on Speaker <-> Headphone route switches**: `wcd9335.c:11660` (`tasha_set_prim_interpolator_rate`) ONLY writes `RX{j}_RX_PATH_CTL` sample rate inside `tasha_hw_params()` for currently connected interpolators! Speakers (`WSA881x`) must run at native `48 kHz S16_LE`; Headphones support `96 kHz S24_3LE` / `96 kHz S16_LE` / `48 kHz S16_LE`.
-   - Always prime full `start_threshold` frames (`6144` for 24-bit, `8192` for 16-bit) before calling `enforce_safe_hph_gain()` so `POST_PMU` has actually completed.
-   - Re-apply `CLSH_DSM_OUT` + `enforce_safe_hph_gain()` when `SW_HEADPHONE_INSERT` / `SW_MICROPHONE_INSERT` arrives (~150ms after `SW_JACK_PHYSICAL_INSERT`), because `wcd-mbhc-v2` ZDET mutates HPH registers during impedance detection.
-2. **Touch Input (Clearpad)**:
+Every rule below corresponds to a real hardware/protocol bug previously debugged on live 602SO hardware. **Never violate any of these 10 invariants:**
+
+1. **Lock `RX INT1/2 DEM MUX = CLSH_DSM_OUT`** (`kurogane_ui.c`):
+   - Switching to `NORMAL_DSM_OUT` (`CLS_AB`) completely disconnects the WCD9335 HPH PA in DAPM -> total silence.
+   - Perform a one-time `NORMAL_DSM_OUT -> CLSH_DSM_OUT` (`0->1`) resync on startup to recover from any stale kernel DAPM state.
+2. **Lock `COMP1 Switch = 0` & `COMP2 Switch = 0`, and NEVER close `pfd` on track switch**:
+   - `wcd9335.c:3495, 3848`: `COMP1/2 = 1` clears `WCD9335_HPH_L_EN` bit `0x20`, bypassing `HPHL/HPHR Volume` and risking a +18 dB ear-shattering blast on track switch.
+   - Keep `RX1/RX2 Digital Volume = 84` (0.0 dB unity) + `HPHL/HPHR Volume = 0..20`. Keep `pfd` (`pcmC0D0p`) open continuously across track/DSP/preset switches.
+3. **Call `enforce_safe_hph_gain()` ONLY AFTER `POST_PMU` completes**:
+   - After opening `pfd`, prime the full `start_threshold` (`6144` frames for 24-bit, `8192` frames for 16-bit) of silence so Q6 DMA actually triggers and `HPHL/HPHR PA POST_PMU` finishes, wait `5ms`, and THEN call `enforce_safe_hph_gain()`.
+4. **Speaker <-> Headphone switch = `<1ms` old-output cutoff + clean PCM reopen**:
+   - `wcd9335.c:11660` (`tasha_set_prim_interpolator_rate`) ONLY writes `RX{j}_RX_PATH_CTL` sample rate inside `tasha_hw_params()` for currently connected interpolators. Switching `INT7/8 <-> INT1/2` at 96 kHz without reopening PCM causes a 48k/96k clock mismatch (garbled/silent audio).
+   - Speakers (`WSA881x`) ALWAYS run native `48 kHz S16_LE`; Headphones run `96 kHz S24_3LE` / `96 kHz S16_LE` / `48 kHz S16_LE`. Always set `g_route_dirty = 1` to reopen PCM cleanly (~20ms).
+5. **Re-lock HPH registers after `wcd-mbhc-v2` ZDET finishes**:
+   - ~150ms after `SW_JACK_PHYSICAL_INSERT=1`, `wcd-mbhc-v2` completes impedance detection and mutates HPH PA registers. Always re-apply `CLSH_DSM_OUT` + `enforce_safe_hph_gain()` when `SW_HEADPHONE_INSERT=1` / `SW_MICROPHONE_INSERT=1` arrives, and always clear `g_muted = 0` on plug-in.
+6. **FFmpeg filter safety & `EINTR` handling**:
+   - Do NOT pass unsupported `libswresample` options like `:phase_response=0` (causes instant 0-byte exit -> silence + auto-skip loop). Use `aresample=48000:resampler=soxr:precision=28:dither_method=none`.
+   - Retry `read(ff_fd, ...)` on `errno == EINTR`, and guard `< 0.5s` decode failures against triggering `g_track_eof` auto-skip.
+7. **YouTube / `curl` MUST use `-4` (IPv4) + `IOS_PRODUCER` + `&range=`**:
+   - ISP IPv6 prefixes frequently trigger YouTube `LOGIN_REQUIRED` bot blocks, and IPv4/IPv6 mismatch between `/player` and `googlevideo.com` causes HTTP 403.
+   - `IOS` and `ANDROID` URLs return HTTP 403 after the first ~1 MB without a PO token; `IOS_PRODUCER` over IPv4 returns HTTP 200 across the entire track.
+8. **Thread-safe HTTP temp files & instant track-tap cancellation**:
+   - Always use unique per-request temp files (`/tmp/ytm_req_%u.json` / `/tmp/ytm_resp_%u.json`) in `kurogane_ytm.h`.
+   - On track tap, immediately stop previous playback and kill in-flight `curl`/`ffmpeg` so audio and UI metadata never desync.
+9. **Touch Input (Clearpad)**:
    - Xperia XZs Clearpad uses Linux MT Protocol Type A (`SYN_MT_REPORT` + `ABS_MT_TRACKING_ID`), not Type B slots.
-3. **FFmpeg Filter Graph**:
-   - Do NOT pass `:phase_response=0` to `aresample` (unsupported on standard `libswresample` builds -> immediate exit with 0 bytes). Use `aresample=48000:resampler=soxr:precision=28:dither_method=none`.
-4. **YouTube Music (`src/kurogane_ytm.h`)**:
-   - Always pass `-4` (force IPv4) to `curl`: ISP IPv6 prefixes frequently trigger YouTube `LOGIN_REQUIRED` bot blocks, and IPv4/IPv6 mismatch between `/player` and `googlevideo.com` causes HTTP 403.
-   - Use `IOS_PRODUCER` over IPv4 (`&range=0-<clen-1>`), which returns HTTP 200 across the entire track without requiring a PO token (`IOS` and `ANDROID` return HTTP 403 after the first ~1 MB).
+10. **Verified UMS Hot-Swap & Post-Change Audio Checklist**:
+    - Always verify `/mnt/sd/kurogane-bin/ver.txt` on the device after `ums-off` BEFORE `restart-ui` (prevents stale Windows FAT32 cache deploys).
+    - After any audio change, verify: (a) `/run/kurogane-alsa.status` all `=0`, (b) `/tmp/audio_diag.txt` shows `pk_in > 0`, `pcm_pk > 0`, `rx1=84`, `comp1=0`, (c) `/tmp/ffmpeg.err` empty, (d) SD <-> YouTube switch, and (e) 3.5mm plug/unplug round-trip!
 
 ## 3. Build & Fast Iteration Workflow
 

@@ -1,0 +1,20 @@
+name: Kurogane OS Structural CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-and-cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM64 cross-toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc gcc-aarch64-linux-gnu cpio gzip
+      - name: Run Structural Audio Invariants & DSP Regression Test
+        run: bash ./scripts/verify-audio-invariants.sh
+      - name: Cross-compile static ARM64 binaries & pack ramdisk
+        run: bash ./scripts/build.sh

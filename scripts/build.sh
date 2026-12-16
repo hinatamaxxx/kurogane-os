@@ -16,6 +16,9 @@ mkdir -p "$BUILD_DIR" "$ROOT_DIR/sd-bin"
 rm -rf "$ROOTFS"
 mkdir -p "$ROOTFS"/{bin,sbin,proc,sys,dev,tmp,run,config,assets,kexec-modules,kexec-wifi-fw}
 
+echo "=== 0. Running Structural Audio Invariants & DSP Regression Gate ==="
+bash "$ROOT_DIR/scripts/verify-audio-invariants.sh"
+
 echo "=== 1. Cross-compiling Kurogane OS static ARM64 binaries ==="
 "$CC" -O2 -Wall -static "$SRC_DIR/kurogane_init.c" -o "$ROOTFS/init"
 "$CC" -O2 -Wall -static "$SRC_DIR/kurogane_adbd.c" -o "$ROOTFS/sbin/kurogane-adbd"

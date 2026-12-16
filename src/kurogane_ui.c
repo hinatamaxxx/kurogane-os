@@ -1691,14 +1691,26 @@ static void *audio_thread_fn(void *arg) {
                 FILE *df = fopen("/tmp/audio_diag.txt", "w");
                 if (df) {
                     const char *src_t = flac ? "flac" : (mp3_open ? "mp3" : (wav ? "wav" : (ff_fd >= 0 ? "ff" : "none")));
+                    int cur_rx1 = alsa_get_int("RX1 Digital Volume");
+                    int cur_hph = alsa_get_int("HPHL Volume");
+                    int cur_cmp = alsa_get_int("COMP1 Switch");
+                    /* Runtime self-healing watchdog: if kernel/MBHC ever mutates COMP1 or RX1 during headphone playback,
+                     * auto-restore CLSH_DSM_OUT + safe unity/analog gain immediately! */
+                    if (g_route == WOS_OUT_HEADPHONE && g_playing && (cur_cmp != 0 || cur_rx1 != 84)) {
+                        (void)alsa_set_enum("RX INT1 DEM MUX", "CLSH_DSM_OUT");
+                        (void)alsa_set_enum("RX INT2 DEM MUX", "CLSH_DSM_OUT");
+                        enforce_safe_hph_gain();
+                        cur_rx1 = alsa_get_int("RX1 Digital Volume");
+                        cur_hph = alsa_get_int("HPHL Volume");
+                        cur_cmp = alsa_get_int("COMP1 Switch");
+                    }
                     fprintf(df, "play=%d mute=%d route=%d vol=%d eof=%d src=%s ff_fd=%d ff_fr=%llu gpath=%s ff=%s\n"
                                 "pk_in=%.4f pk_dsp=%.4f cur_g=%.4f tgt_g=%.4f pcm_pk=%d rate=%d b24=%d\n"
                                 "rx1=%d hphl=%d comp1=%d mode=%d sr_e=%d fmt_e=%d pb0=%d\n",
                             g_playing, g_muted, (int)g_route, (int)g_vol_step, g_track_eof,
                             src_t, ff_fd, (unsigned long long)ff_frames_read, g_play_path, ff_path,
                             diag_in, diag_dsp, cur_gain, target_gain, pcm_pk, g_pcm_rate, g_pcm_is_24bit,
-                            alsa_get_int("RX1 Digital Volume"), alsa_get_int("HPHL Volume"),
-                            alsa_get_int("COMP1 Switch"), alsa_get_int("RX HPH Mode"),
+                            cur_rx1, cur_hph, cur_cmp, alsa_get_int("RX HPH Mode"),
                             alsa_get_int("SLIM_0_RX SampleRate"), alsa_get_int("SLIM_0_RX Format"),
                             alsa_get_int("Playback 0 Volume"));
                     fclose(df);
@@ -2456,7 +2468,7 @@ static int g_vinyl_mode = 0;   /* 0=OFF, 1..4=Std/Arm/Turntable/Subtle */
 static int g_hph_gain = 4;     /* Ultra-low-noise analog PA gain for 17-ohm SE215 (-6 dB hiss vs gain 8!) */
 static int g_wled = 2500;
 
-static const char *CFW_NAMES[]   = { "Gold Brass", "Bright Clear", "EarPods YTM", "Midnight" };
+static const char *CFW_NAMES[]   = { "Gold", "Clear", "EarPods", "Midnight" };
 /* All 3 WCD9335 Amp Modes use proven audible Class-H Hi-Fi paths (CLSH_DSM_OUT -> ZERO silence bug!) */
 static const char *AMP_LABELS[]  = { "CLS_H_HIFI", "CLS_H_LOHIFI", "CLS_H_LP", "CLS_H_HIFI" };
 static const char *RATE_ALSA[]   = { "KHZ_44P1", "KHZ_48", "KHZ_96", "KHZ_192" };
