@@ -24,8 +24,9 @@ No proprietary vendor firmware, kernel modules, or copyrighted brand assets are 
 - License: **MIT License**.
 
 ### 5. AutoEq FIR Profiles (`assets/autoeq_se215.wav`, `assets/autoeq_earpods.wav`, `src/kurogane_earpods_fir.h`)
-- Minimum-phase 4800-tap FIR impulse responses generated from open headphone measurement data (`jaakkopasanen/AutoEq`).
-- License: **MIT License**.
+- Copyright (c) Jaakko Pasanen (`jaakkopasanen/AutoEq`).
+- Minimum-phase 4800-tap FIR impulse responses derived from AutoEq (`MIT License`), based on third-party headphone measurements (e.g., Rtings, oratory1990 / community measurement databases credited in the upstream AutoEq repository).
+- License: **MIT License** (AutoEq software and generated profiles; underlying measurements belong to their respective measurement authors).
 
 ---
 
