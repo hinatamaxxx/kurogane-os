@@ -1275,12 +1275,16 @@ static void *audio_thread_fn(void *arg) {
                                             if (ef >= 0) { dup2(ef, 2); close(ef); }
                                             if ((long)time(NULL) < 1735689600L) {
                                                 execl("/tmp/wos-curl", "curl", "-4", "-k",
-                                                      "-fSL", "--retry", "2",
+                                                      "-fSL", "--connect-timeout", "8",
+                                                      "--speed-time", "10", "--speed-limit", "1024",
+                                                      "--retry", "2",
                                                       "-A", sua, surl, NULL);
                                             } else {
                                                 execl("/tmp/wos-curl", "curl", "-4",
                                                       "--cacert", "/tmp/cacert.pem",
-                                                      "-fSL", "--retry", "2",
+                                                      "-fSL", "--connect-timeout", "8",
+                                                      "--speed-time", "10", "--speed-limit", "1024",
+                                                      "--retry", "2",
                                                       "-A", sua, surl, NULL);
                                             }
                                             _exit(127);
@@ -1422,10 +1426,14 @@ static void *audio_thread_fn(void *arg) {
                                 if (dn >= 0) { dup2(dn, 0); dup2(dn, 2); close(dn); }
                                 if ((long)time(NULL) < 1735689600L) {
                                     execl("/tmp/wos-curl", "curl", "-4", "-k",
-                                          "-fSL", "--retry", "2", "-A", sua, surl, NULL);
+                                          "-fSL", "--connect-timeout", "8",
+                                          "--speed-time", "10", "--speed-limit", "1024",
+                                          "--retry", "2", "-A", sua, surl, NULL);
                                 } else {
                                     execl("/tmp/wos-curl", "curl", "-4", "--cacert", "/tmp/cacert.pem",
-                                          "-fSL", "--retry", "2", "-A", sua, surl, NULL);
+                                          "-fSL", "--connect-timeout", "8",
+                                          "--speed-time", "10", "--speed-limit", "1024",
+                                          "--retry", "2", "-A", sua, surl, NULL);
                                 }
                                 _exit(127);
                             }
@@ -1444,7 +1452,10 @@ static void *audio_thread_fn(void *arg) {
                                 _exit(127);
                             }
                             close(c2f[0]); close(c2f[1]); close(f2a[1]);
-                            if (cp1 > 0 && cp2 > 0) { curl_pid = cp1; ff_pid = cp2; ff_fd = f2a[0]; }
+                            if (cp1 > 0 && cp2 > 0) {
+                                curl_pid = cp1; ff_pid = cp2; ff_fd = f2a[0];
+                                g_active_curl_pid = cp1; g_active_ff_pid = cp2;
+                            }
                             else {
                                 close(f2a[0]);
                                 if (cp1 > 0) { kill(cp1, SIGKILL); waitpid(cp1, NULL, 0); }
@@ -1468,7 +1479,7 @@ static void *audio_thread_fn(void *arg) {
                             _exit(127);
                         }
                         close(p[1]);
-                        if (cp > 0) { ff_fd = p[0]; ff_pid = cp; }
+                        if (cp > 0) { ff_fd = p[0]; ff_pid = cp; g_active_ff_pid = cp; }
                         else close(p[0]);
                     }
                 }
@@ -1544,7 +1555,25 @@ static void *audio_thread_fn(void *arg) {
             size_t need = 2048 * 2 * sizeof(float);
             size_t got_b = 0;
             unsigned char *dst = (unsigned char *)fbuf;
+            int stall_ticks = 0;
+            int stream_stalled = 0;
             while (got_b < need) {
+                struct pollfd fpfd = { ff_fd, POLLIN, 0 };
+                int pr = poll(&fpfd, 1, 500);
+                if (pr < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                if (pr == 0) {
+                    if (g_audio_req_restart || g_route_dirty || g_seek_req_sec >= 0 || !g_playing) break;
+                    /* If live ytm://stream stalls > 6s (e.g., Wi-Fi blip with screen off), hand off cleanly! */
+                    if (strcmp(ff_path, "ytm://stream") == 0 && ++stall_ticks >= 12) {
+                        stream_stalled = 1;
+                        break;
+                    }
+                    continue;
+                }
+                stall_ticks = 0;
                 ssize_t r = read(ff_fd, dst + got_b, need - got_b);
                 if (r < 0) {
                     if (errno == EINTR) continue;
@@ -1556,11 +1585,40 @@ static void *audio_thread_fn(void *arg) {
             ff_frames_read += (uint64_t)(got_b / (2 * sizeof(float)));
             if (got_b < need) {
                 memset(dst + got_b, 0, need - got_b);
-                if (ff_frames_read < 24000) {
+                if (g_audio_req_restart || g_route_dirty || g_seek_req_sec >= 0 || !g_playing) {
+                    /* Control transition requested while waiting on pipe -> let next loop handle cleanly */
+                } else if (strcmp(ff_path, "ytm://stream") == 0 &&
+                           (stream_stalled || (g_duration_sec > 20 && (g_audio_pos_ms / 1000) < g_duration_sec - 10))) {
+                    /* Premature Wi-Fi stall/EOF during live YTM stream: seamlessly switch to full RAM cache
+                     * at the exact millisecond so playback NEVER cuts out or skips mid-song! */
+                    char bg_local[128] = "";
+                    pthread_mutex_lock(&g_ytm_mtx);
+                    snprintf(bg_local, sizeof(bg_local), "%s", g_ytm.stream_local_file);
+                    pthread_mutex_unlock(&g_ytm_mtx);
+                    if (bg_local[0] && access(bg_local, R_OK) == 0) {
+                        g_seek_req_sec = (g_audio_pos_ms > 0) ? (g_audio_pos_ms / 1000) : 0;
+                    } else if (ff_frames_read < 24000) {
+                        close(ff_fd); ff_fd = -1;
+                        if (ff_pid > 0) { kill(ff_pid, SIGKILL); waitpid(ff_pid, NULL, 0); ff_pid = -1; }
+                        if (curl_pid > 0) { kill(curl_pid, SIGKILL); waitpid(curl_pid, NULL, 0); curl_pid = -1; }
+                        g_active_ff_pid = -1; g_active_curl_pid = -1;
+                        snprintf(g_pcm_status, sizeof(g_pcm_status), "Stream Stall");
+                        g_track_eof = 1;
+                    } else {
+                        if (stream_stalled) {
+                            close(ff_fd); ff_fd = -1;
+                            if (ff_pid > 0) { kill(ff_pid, SIGKILL); waitpid(ff_pid, NULL, 0); ff_pid = -1; }
+                            if (curl_pid > 0) { kill(curl_pid, SIGKILL); waitpid(curl_pid, NULL, 0); curl_pid = -1; }
+                            g_active_ff_pid = -1; g_active_curl_pid = -1;
+                        }
+                        g_track_eof = 1;
+                    }
+                } else if (ff_frames_read < 24000) {
                     /* Decoder/stream failed before playing 0.5s -> stop cleanly instead of runaway auto-skipping! */
                     close(ff_fd); ff_fd = -1;
                     if (ff_pid > 0) { kill(ff_pid, SIGKILL); waitpid(ff_pid, NULL, 0); ff_pid = -1; }
                     if (curl_pid > 0) { kill(curl_pid, SIGKILL); waitpid(curl_pid, NULL, 0); curl_pid = -1; }
+                    g_active_ff_pid = -1; g_active_curl_pid = -1;
                     snprintf(g_pcm_status, sizeof(g_pcm_status), "Decode Err (FFmpeg)");
                     g_playing = 0;
                 } else {

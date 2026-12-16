@@ -465,11 +465,11 @@ static char *ytm_http_get(const char *url, const char *ua) {
         if (dn >= 0) { dup2(dn, 0); dup2(dn, 1); close(dn); }
         if (ef >= 0) { dup2(ef, 2); close(ef); }
         if ((long)time(NULL) < 1735689600L) {
-            execl("/tmp/wos-curl", "curl", "-4", "-k", "-sL", "--max-time", "20",
+            execl("/tmp/wos-curl", "curl", "-4", "-k", "-sSL", "--connect-timeout", "8", "--max-time", "20",
                   "-H", ua_hdr, "-o", res_path, url, NULL);
         } else {
             execl("/tmp/wos-curl", "curl", "-4",
-                  "--cacert", "/tmp/cacert.pem", "-sL", "--max-time", "20",
+                  "--cacert", "/tmp/cacert.pem", "-sSL", "--connect-timeout", "8", "--max-time", "20",
                   "-H", ua_hdr, "-o", res_path, url, NULL);
         }
         _exit(127);
@@ -581,7 +581,8 @@ static char *ytm_http_post(const char *url, const char *json_body, const char *u
         } else {
             argv[ac++] = "--cacert"; argv[ac++] = "/tmp/cacert.pem";
         }
-        argv[ac++] = "-sL";
+        argv[ac++] = "-sSL";
+        argv[ac++] = "--connect-timeout"; argv[ac++] = "8";
         argv[ac++] = "--max-time"; argv[ac++] = "15";
         argv[ac++] = "-X"; argv[ac++] = "POST";
         argv[ac++] = "-H"; argv[ac++] = "Content-Type: application/json";
@@ -1874,6 +1875,25 @@ static void *ytm_play_thread_fn(void *arg) {
                                  "https://music.youtube.com/youtubei/v1/player?prettyPrint=false",
                                  body_iprod, YTM_IPROD_UA, 0,
                                  url, sizeof(url), used_ua, sizeof(used_ua), &itag, &kbps, &dur, &clen);
+    }
+
+    /* Self-healing network recovery: if Wi-Fi / DHCP / router ARP dropped during screen-off playback,
+     * heal Wi-Fi + renew DHCP automatically and retry resolving the song so music NEVER goes silent! */
+    if (ok != 0 && my_gen == g_ytm.play_task_gen) {
+        if (plog) { fprintf(plog, "NET_HEAL: attempting Wi-Fi/DHCP self-heal...\n"); fflush(plog); }
+        int hrc = wos_wifi_self_heal_sync();
+        if (plog) { fprintf(plog, "NET_HEAL: rc=%d\n", hrc); fflush(plog); }
+        if (hrc == 0 && my_gen == g_ytm.play_task_gen) {
+            ok = ytm_try_player_tier(plog, "T5_HEAL_W",
+                                     "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                                     body_iprod, YTM_IPROD_UA, 0,
+                                     url, sizeof(url), used_ua, sizeof(used_ua), &itag, &kbps, &dur, &clen);
+            if (ok != 0 && my_gen == g_ytm.play_task_gen)
+                ok = ytm_try_player_tier(plog, "T6_HEAL_M",
+                                         "https://music.youtube.com/youtubei/v1/player?prettyPrint=false",
+                                         body_iprod, YTM_IPROD_UA, 0,
+                                         url, sizeof(url), used_ua, sizeof(used_ua), &itag, &kbps, &dur, &clen);
+        }
     }
 
     if (my_gen != g_ytm.play_task_gen) { if (plog) fclose(plog); return NULL; }

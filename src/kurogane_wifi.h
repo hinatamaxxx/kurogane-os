@@ -51,7 +51,17 @@ typedef struct {
 static kurogane_wifi_state_t g_wifi = { 0, 0, 0, 0, "", "", "0.0.0.0", "Standby", {{{0}, 0, 0}}, 0 };
 static volatile int g_wifi_busy  = 0;
 static volatile int g_wifi_dirty = 0;
+static volatile uint32_t g_wifi_gw_ip = 0;
+static volatile time_t g_wifi_last_dhcp_sec = 0;
+static volatile int g_wifi_watchdog_started = 0;
 static pthread_mutex_t g_wifi_mtx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_wifi_heal_mtx = PTHREAD_MUTEX_INITIALIZER;
+
+static time_t wos_wifi_mono_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
+}
 
 static void wos_wifi_set_status(const char *msg) {
     pthread_mutex_lock(&g_wifi_mtx);
@@ -337,6 +347,7 @@ static int wos_dhcp_acquire(const char *ifname) {
     (void)ioctl(cfd, SIOCSIFNETMASK, &ifr);
 
     if (gw_ip) {
+        g_wifi_gw_ip = gw_ip;
         struct rtentry rt;
         memset(&rt, 0, sizeof(rt));
         ((struct sockaddr_in *)&rt.rt_dst)->sin_family = AF_INET;
@@ -348,6 +359,7 @@ static int wos_dhcp_acquire(const char *ifname) {
         (void)ioctl(cfd, SIOCADDRT, &rt);
     }
     close(cfd);
+    g_wifi_last_dhcp_sec = wos_wifi_mono_sec();
 
     FILE *rf = fopen("/etc/resolv.conf", "w");
     if (rf) {
@@ -506,8 +518,173 @@ static void wos_wifi_scan_async(void) {
     else g_wifi_busy = 0;
 }
 
+/* Fast non-blocking IPv4 TCP reachability probe (verifies real L2+L3+ARP+WAN connectivity in <=1.5s) */
+static int wos_wifi_probe_net(void) {
+    static const char *probe_ips[] = { "8.8.8.8", "1.1.1.1", NULL };
+    static const uint16_t probe_ports[] = { 53, 443 };
+    for (int i = 0; probe_ips[i]; i++) {
+        int s = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (s < 0) continue;
+        struct sockaddr_in sa;
+        memset(&sa, 0, sizeof(sa));
+        sa.sin_family = AF_INET;
+        sa.sin_port = htons(probe_ports[i]);
+        inet_pton(AF_INET, probe_ips[i], &sa.sin_addr);
+        int rc = connect(s, (struct sockaddr *)&sa, sizeof(sa));
+        int ok = 0;
+        if (rc == 0) {
+            ok = 1;
+        } else if (errno == EINPROGRESS) {
+            struct pollfd pfd = { s, POLLOUT, 0 };
+            if (poll(&pfd, 1, 1500) > 0 && (pfd.revents & POLLOUT)) {
+                int soerr = 0;
+                socklen_t sl = sizeof(soerr);
+                if (getsockopt(s, SOL_SOCKET, SO_ERROR, &soerr, &sl) == 0 && soerr == 0) ok = 1;
+            }
+        }
+        close(s);
+        if (ok) return 0;
+    }
+    return -1;
+}
+
+/* Keep router ARP entry fresh & prevent bcmdhd/router idle-kick during long screen-off playback */
+static void wos_wifi_arp_keepalive(void) {
+    uint32_t gw = g_wifi_gw_ip;
+    if (!gw) return;
+    int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return;
+    struct sockaddr_in sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(53);
+    sa.sin_addr.s_addr = gw;
+    unsigned char b = 0;
+    (void)sendto(s, &b, 1, MSG_DONTWAIT, (struct sockaddr *)&sa, sizeof(sa));
+    close(s);
+}
+
+/* Re-add saved SSID/PSK into wpa_supplicant and wait for COMPLETED */
+static int wos_wifi_reassoc_wait(int force_bounce) {
+    char cmd[256], rep[1024];
+    if (wos_wifi_ensure_daemon() != 0) return -1;
+    if (force_bounce) {
+        (void)wos_wpa_cmd("DISCONNECT", rep, sizeof(rep));
+        usleep(400000);
+    }
+    if (wos_wpa_cmd("STATUS", rep, sizeof(rep)) <= 0 || !strstr(rep, "wpa_state=COMPLETED")) {
+        if (g_wifi.ssid[0]) {
+            (void)wos_wpa_cmd("REMOVE_NETWORK all", rep, sizeof(rep));
+            if (wos_wpa_cmd("ADD_NETWORK", rep, sizeof(rep)) > 0) {
+                int nid = atoi(rep);
+                snprintf(cmd, sizeof(cmd), "SET_NETWORK %d ssid \"%s\"", nid, g_wifi.ssid);
+                (void)wos_wpa_cmd(cmd, rep, sizeof(rep));
+                if (g_wifi.psk[0]) {
+                    snprintf(cmd, sizeof(cmd), "SET_NETWORK %d psk \"%s\"", nid, g_wifi.psk);
+                    (void)wos_wpa_cmd(cmd, rep, sizeof(rep));
+                } else {
+                    snprintf(cmd, sizeof(cmd), "SET_NETWORK %d key_mgmt NONE", nid);
+                    (void)wos_wpa_cmd(cmd, rep, sizeof(rep));
+                }
+                snprintf(cmd, sizeof(cmd), "ENABLE_NETWORK %d", nid);
+                (void)wos_wpa_cmd(cmd, rep, sizeof(rep));
+            }
+        }
+        (void)wos_wpa_cmd("REASSOCIATE", rep, sizeof(rep));
+        for (int i = 0; i < 16; i++) {
+            usleep(500000);
+            if (wos_wpa_cmd("STATUS", rep, sizeof(rep)) > 0 && strstr(rep, "wpa_state=COMPLETED"))
+                return 0;
+        }
+        return -1;
+    }
+    return 0;
+}
+
+/* Synchronous self-heal: verifies real WAN connectivity, renews DHCP lease, and bounces WPA if bcmdhd/ARP wedged! */
+static int wos_wifi_self_heal_sync(void) {
+    if (!g_wifi.ssid[0]) return -1;
+    pthread_mutex_lock(&g_wifi_heal_mtx);
+    static time_t last_heal_sec = 0;
+    time_t now = wos_wifi_mono_sec();
+    if (wos_wifi_probe_net() == 0) {
+        if (g_wifi_last_dhcp_sec > 0 && (now - g_wifi_last_dhcp_sec) >= 1800) {
+            (void)wos_dhcp_acquire("wlan0");
+            wos_wifi_refresh_ip();
+        }
+        pthread_mutex_unlock(&g_wifi_heal_mtx);
+        return 0;
+    }
+    if (last_heal_sec > 0 && (now - last_heal_sec) < 6) {
+        pthread_mutex_unlock(&g_wifi_heal_mtx);
+        return -1;
+    }
+    last_heal_sec = now;
+
+    /* Step 1: Ensure WPA COMPLETED + renew DHCP lease (fixes 24h lease expiry & stale router ARP!) */
+    if (wos_wifi_reassoc_wait(0) == 0) {
+        if (wos_dhcp_acquire("wlan0") == 0) {
+            wos_wifi_refresh_ip();
+            if (wos_wifi_probe_net() == 0) {
+                pthread_mutex_unlock(&g_wifi_heal_mtx);
+                return 0;
+            }
+        }
+    }
+    /* Step 2: Hard WPA bounce (fixes bcmdhd silent TX/GTK stall while operstate=up!) */
+    if (wos_wifi_reassoc_wait(1) == 0) {
+        if (wos_dhcp_acquire("wlan0") == 0) {
+            wos_wifi_refresh_ip();
+            int ok = wos_wifi_probe_net();
+            pthread_mutex_unlock(&g_wifi_heal_mtx);
+            return ok;
+        }
+    }
+    pthread_mutex_unlock(&g_wifi_heal_mtx);
+    return -1;
+}
+
+/* Background Wi-Fi Keep-Alive & DHCP Lease Renewal Watchdog (keeps screen-off streaming alive indefinitely!) */
+static void *wos_wifi_watchdog_thread(void *arg) {
+    (void)arg;
+    int fail_streak = 0;
+    for (;;) {
+        for (int s = 0; s < 30; s++) usleep(1000000); /* 30s interval */
+        if (!g_wifi.ssid[0] || g_wifi_busy) continue;
+        wos_wifi_arp_keepalive();
+        time_t now = wos_wifi_mono_sec();
+        /* Proactively renew DHCP lease every 30 minutes BEFORE home-router lease expiry! */
+        if (g_wifi.connected && g_wifi_last_dhcp_sec > 0 && (now - g_wifi_last_dhcp_sec) >= 1800) {
+            pthread_mutex_lock(&g_wifi_heal_mtx);
+            (void)wos_dhcp_acquire("wlan0");
+            wos_wifi_refresh_ip();
+            pthread_mutex_unlock(&g_wifi_heal_mtx);
+        }
+        /* Detect silent L2/L3 drop (e.g., ARP Flags=0x0 or AP rekey) and self-heal automatically */
+        if (wos_wifi_probe_net() == 0) {
+            fail_streak = 0;
+        } else {
+            fail_streak++;
+            if (fail_streak >= 2) {
+                (void)wos_wifi_self_heal_sync();
+                fail_streak = 0;
+            }
+        }
+    }
+    return NULL;
+}
+
+static void wos_wifi_ensure_watchdog(void) {
+    if (__sync_bool_compare_and_swap(&g_wifi_watchdog_started, 0, 1)) {
+        pthread_t th;
+        if (pthread_create(&th, NULL, wos_wifi_watchdog_thread, NULL) == 0) pthread_detach(th);
+        else g_wifi_watchdog_started = 0;
+    }
+}
+
 static void wos_wifi_connect_async(void) {
     if (g_wifi_busy || !g_wifi.ssid[0]) return;
+    wos_wifi_ensure_watchdog();
     g_wifi_busy = 1;
     pthread_t th;
     if (pthread_create(&th, NULL, wos_wifi_connect_thread, NULL) == 0) pthread_detach(th);
