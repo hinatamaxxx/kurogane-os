@@ -106,6 +106,11 @@ Kurogane OS が起動している状態で USB 接続したまま：
 .\scripts\Deploy-HotSwap.ps1 -DriveLetter F -VersionTag "v1.1"
 ```
 
+### 7. PC なし永続化（自動起動 APK：`kurogane-boot-apk/`）
+ブートローダー未解除のまま `/boot` や `/system` を一切書き換えずに、電源オン／再起動から **PC なしで自動 kexec 起動** できるランチャー APK のソースを `kurogane-boot-apk/` に同梱しています：
+- **カスタマイズ柔軟性**：SD カードの `/kurogane-boot/`（または `/sdcard/kurogane-boot/`）に `ramdisk.cpio.gz` / `kernel.Image` / `matching.dtb` / `cmdline.txt` を置くだけで、APK を再インストールせずに次回起動から自動適用されます（未配置なら APK 内蔵ゴールデンイメージを使用）。
+- **安全機構**：起動時カウントダウン中に 1 タップで純正 Android 8.0 へキャンセル可能＋120 秒以内の異常再起動を検知すると自動起動を一時停止するブートループ防止＋`DISABLE_AUTOBOOT` 脱出ファイル対応。
+
 ---
 
 ## AI エージェントに改造を任せたい方へ

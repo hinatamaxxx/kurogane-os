@@ -151,6 +151,7 @@ static void setup_sound_and_sd(void) {
             mount(sd_devs[i], "/mnt/sd", "ext4", 0, NULL) == 0) {
             mounted = 1;
             klog("SD card mounted at /mnt/sd");
+            unlink("/mnt/sd/kurogane-boot/.boot_pending");
         }
     }
     if (!mounted) {

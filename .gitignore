@@ -4,6 +4,8 @@ blobs/
 sd-bin/
 *.cpio.gz
 *.o
+*.apk
+*.keystore
 
 # Personal configs, credentials & logs
 *.conf

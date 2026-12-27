@@ -105,6 +105,11 @@ While Kurogane OS is running over USB:
 .\scripts\Deploy-HotSwap.ps1 -DriveLetter F -VersionTag "v1.1"
 ```
 
+### 7. PC-Less Persistent Auto-Boot (`kurogane-boot-apk/`)
+Includes a clean Android 8.0 launcher APK source (`kurogane-boot-apk/`) that achieves **PC-less auto-boot on a locked bootloader** without touching `/boot` or `/system` (zero brick risk):
+- **Full Customizability**: Drop custom `ramdisk.cpio.gz`, `kernel.Image`, `matching.dtb`, or `cmdline.txt` into `<SD>/kurogane-boot/` (or `/sdcard/kurogane-boot/`) to override the built-in APK fallback without rebuilding/reinstalling the APK. Everyday UI/DSP changes still deploy in 15s via SD hot-swap.
+- **Safety Nets**: Interactive cancel countdown to stay in stock Android 8.0 anytime, automatic `<120s` bootloop guard, and `DISABLE_AUTOBOOT` SD escape hatch.
+
 ---
 
 ## Disclaimer, License & Trademarks
